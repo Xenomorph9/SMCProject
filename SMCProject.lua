@@ -2,6 +2,7 @@ local SN = loadstring(game:HttpGet("https://scriptnow.net/ui/v1.luau"))()
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualUser = game:GetService("VirtualUser")
 local player = Players.LocalPlayer
 local tossClient = player:WaitForChild("PlayerScripts"):WaitForChild("TossClient")
 local Toss = require(tossClient:WaitForChild("Toss"))
@@ -209,5 +210,48 @@ Tab:CreateToggle({
 
         presentConnection:Disconnect()
         print("[SN] Auto 2x Pet Luck loop ended; caught:", caught)
+    end
+})
+
+Tab:CreateSection("Session")
+
+Tab:CreateToggle({
+    Name = "Anti AFK",
+    Default = false,
+    Flag = "AntiAfk",
+    Callback = function(on, active)
+        if not on then
+            print("[SN] Anti AFK: OFF")
+            return
+        end
+
+        local nudges = 0
+        local idleConnection = player.Idled:Connect(function()
+            if not active() then
+                return
+            end
+
+            local ok, err = pcall(function()
+                VirtualUser:CaptureController()
+                VirtualUser:MoveMouse(Vector2.new(0, 1))
+                VirtualUser:ClickButton1(Vector2.new(0, 0))
+            end)
+
+            if ok then
+                nudges += 1
+                print("[SN] Anti AFK nudge:", nudges)
+            else
+                warn("[SN] Anti AFK input failed: " .. tostring(err))
+            end
+        end)
+
+        print("[SN] Anti AFK: ON")
+
+        while active() do
+            task.wait(0.25)
+        end
+
+        idleConnection:Disconnect()
+        print("[SN] Anti AFK loop ended; nudges:", nudges)
     end
 })

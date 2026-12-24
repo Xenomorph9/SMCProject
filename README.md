@@ -6,6 +6,7 @@ ScriptNow UI controls for *Throw An Egg Into Space*:
 - Auto throw toggle (`Toss.canStart()` / `Toss.begin()`)
 - Auto curl boost toggle (tracks each `CurlBubble` ID while benching)
 - Auto 2x Pet Luck toggle (clicks each falling `PresentN` gift as it spawns)
+- Anti AFK toggle (nudges `VirtualUser` input on `LocalPlayer.Idled` to beat the 20-minute idle kick)
 
 ## Loadstring
 
