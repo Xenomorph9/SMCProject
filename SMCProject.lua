@@ -126,3 +126,88 @@ Tab:CreateToggle({
         print("[SN] Auto curl boost loop ended; calls:", calls)
     end
 })
+
+Tab:CreateSection("Events")
+
+Tab:CreateToggle({
+    Name = "Auto 2x Pet Luck",
+    Default = false,
+    Flag = "AutoPetLuck",
+    Callback = function(on, active)
+        if not on then
+            print("[SN] Auto 2x Pet Luck: OFF")
+            return
+        end
+
+        local tossPresents = player:WaitForChild("PlayerGui"):WaitForChild("TossPresents", 30)
+        if not tossPresents then
+            warn("[SN] Auto 2x Pet Luck: TossPresents not found")
+            return
+        end
+
+        local claimed = {}
+        local caught = 0
+
+        local function claim(frame)
+            if claimed[frame] then
+                return
+            end
+            if not frame:IsA("Frame") or not frame.Name:match("^Present%d+$") then
+                return
+            end
+            claimed[frame] = true
+
+            local button = frame:FindFirstChild("Button", true)
+            if not button then
+                for _ = 1, 25 do
+                    task.wait(0.02)
+                    button = frame:FindFirstChild("Button", true)
+                    if button then
+                        break
+                    end
+                end
+            end
+            if not button then
+                return
+            end
+
+            local ok = pcall(function()
+                firesignal(button.MouseButton1Down)
+            end)
+            if not ok then
+                local fallbackOk = pcall(function()
+                    for _, c in ipairs(getconnections(button.MouseButton1Down)) do
+                        if type(c.Function) == "function" then
+                            c.Function()
+                        end
+                    end
+                end)
+                if not fallbackOk then
+                    return
+                end
+            end
+
+            caught += 1
+            print("[SN] Pet Luck present caught:", caught)
+        end
+
+        for _, frame in ipairs(tossPresents:GetChildren()) do
+            task.spawn(claim, frame)
+        end
+
+        local presentConnection = tossPresents.ChildAdded:Connect(function(frame)
+            if typeof(frame) == "Instance" and frame:IsA("Frame") and frame.Name:match("^Present%d+$") then
+                task.spawn(claim, frame)
+            end
+        end)
+
+        print("[SN] Auto 2x Pet Luck: ON")
+
+        while active() do
+            task.wait(0.25)
+        end
+
+        presentConnection:Disconnect()
+        print("[SN] Auto 2x Pet Luck loop ended; caught:", caught)
+    end
+})
