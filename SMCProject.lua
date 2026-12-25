@@ -146,69 +146,76 @@ Tab:CreateToggle({
             return
         end
 
-        local claimed = {}
+        local clicked = {}
         local caught = 0
 
+        local function clickAt(frame)
+            local position = Vector2.new(0, 0)
+            pcall(function()
+                position = frame.AbsolutePosition + frame.AbsoluteSize / 2
+            end)
+            return {
+                UserInputType = Enum.UserInputType.MouseButton1,
+                UserInputState = Enum.UserInputState.Begin,
+                Position = Vector3.new(position.X, position.Y, 0),
+            }
+        end
+
         local function claim(frame)
-            if claimed[frame] then
-                return
-            end
             if not frame:IsA("Frame") or not frame.Name:match("^Present%d+$") then
                 return
             end
-            claimed[frame] = true
+            if frame.Visible ~= true then
+                clicked[frame] = nil
+                return
+            end
+            if clicked[frame] then
+                return
+            end
 
             local button = frame:FindFirstChild("Button", true)
-            if not button then
-                for _ = 1, 25 do
-                    task.wait(0.02)
-                    button = frame:FindFirstChild("Button", true)
-                    if button then
-                        break
-                    end
-                end
-            end
             if not button then
                 return
             end
 
-            local ok = pcall(function()
-                firesignal(button.MouseButton1Down)
+            local input = clickAt(frame)
+            local ok = false
+            pcall(function()
+                for _, c in ipairs(getconnections(button.InputBegan)) do
+                    if type(c.Function) == "function" and pcall(c.Function, input) then
+                        ok = true
+                        break
+                    end
+                end
             end)
             if not ok then
-                local fallbackOk = pcall(function()
-                    for _, c in ipairs(getconnections(button.MouseButton1Down)) do
-                        if type(c.Function) == "function" then
-                            c.Function()
-                        end
-                    end
+                ok = pcall(function()
+                    firesignal(button.InputBegan, input)
                 end)
-                if not fallbackOk then
-                    return
-                end
+            end
+            if not ok then
+                ok = pcall(function()
+                    firesignal(button.MouseButton1Down)
+                end)
+            end
+            if not ok then
+                return
             end
 
+            clicked[frame] = true
             caught += 1
             print("[SN] Pet Luck present caught:", caught)
         end
 
-        for _, frame in ipairs(tossPresents:GetChildren()) do
-            task.spawn(claim, frame)
-        end
-
-        local presentConnection = tossPresents.ChildAdded:Connect(function(frame)
-            if typeof(frame) == "Instance" and frame:IsA("Frame") and frame.Name:match("^Present%d+$") then
-                task.spawn(claim, frame)
-            end
-        end)
-
         print("[SN] Auto 2x Pet Luck: ON")
 
         while active() do
-            task.wait(0.25)
+            for _, frame in ipairs(tossPresents:GetChildren()) do
+                claim(frame)
+            end
+            task.wait(0.05)
         end
 
-        presentConnection:Disconnect()
         print("[SN] Auto 2x Pet Luck loop ended; caught:", caught)
     end
 })
