@@ -155,6 +155,7 @@ Tab:CreateToggle({
 
         local bought = 0
         local rejects = 0
+        local notified = {}
         print("[SN] Auto upgrade curl: ON")
 
         while active() do
@@ -171,17 +172,37 @@ Tab:CreateToggle({
                 break
             end
 
+            if notified.lockedTier ~= nil and notified.lockedTier ~= level then
+                notified.lockedTier = nil
+                notified.cashTier = nil
+            end
+
             local locked, needLevel = false, nil
             pcall(function()
                 locked, needLevel = Config.barLocked(data, level)
             end)
 
             if locked and not bypassLocks then
+                if notified.waitTier ~= level then
+                    notified.waitTier = level
+                    print("[SN] Tier " .. level .. " locked (need LEVEL " .. tostring(needLevel) .. ") - waiting")
+                end
                 task.wait(1)
                 continue
             end
 
+            if locked then
+                if notified.lockedTier ~= level then
+                    notified.lockedTier = level
+                    print("[SN] Tier " .. level .. " locked (LEVEL " .. tostring(needLevel) .. ") - bypass attempt")
+                end
+            end
+
             if (data.Cash or 0) < (tier.cost or 0) then
+                if notified.cashTier ~= level and not locked then
+                    notified.cashTier = level
+                    print("[SN] Waiting for cash: need " .. tostring(tier.cost) .. ", have " .. tostring(data.Cash))
+                end
                 task.wait(0.5)
                 continue
             end
@@ -204,6 +225,7 @@ Tab:CreateToggle({
 
             bought += 1
             rejects = 0
+            notified.waitTier = nil
             print("[SN] Curl upgrade bought:", level - 1, "->", level, tier.name)
 
             local before = data.Bench
@@ -217,14 +239,16 @@ Tab:CreateToggle({
             end
 
             local fresh = State.data
-            if typeof(fresh) == "table" and fresh.Bench == before and locked then
-                rejects += 1
-                if rejects >= 3 then
-                    warn("[SN] Server rejects locked bench buys; idling 10s")
-                    task.wait(10)
+            if typeof(fresh) == "table" and fresh.Bench == before then
+                if locked then
+                    print("[SN] Server rejected locked tier " .. level .. " - lock is server-side")
+                    task.wait(15)
+                else
+                    task.wait(2)
                 end
+            else
+                task.wait(0.25)
             end
-            task.wait(0.25)
         end
 
         print("[SN] Auto upgrade curl loop ended; bought:", bought)
