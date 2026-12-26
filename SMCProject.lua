@@ -7,7 +7,10 @@ local player = Players.LocalPlayer
 local tossClient = player:WaitForChild("PlayerScripts"):WaitForChild("TossClient")
 local Toss = require(tossClient:WaitForChild("Toss"))
 local State = require(tossClient:WaitForChild("State"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local act = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Act")
+
+local bypassLocks = false
 
 local Window = SN:CreateWindow({
     Title = "SMC Project",
@@ -125,6 +128,106 @@ Tab:CreateToggle({
         bubbleConnection:Disconnect()
         benchConnection:Disconnect()
         print("[SN] Auto curl boost loop ended; calls:", calls)
+    end
+})
+
+Tab:CreateSection("Upgrades")
+
+Tab:CreateToggle({
+    Name = "Bypass level locks",
+    Default = false,
+    Flag = "BypassLocks",
+    Callback = function(on)
+        bypassLocks = on
+        print("[SN] Bypass level locks:", on and "ON" or "OFF")
+    end
+})
+
+Tab:CreateToggle({
+    Name = "Auto upgrade curl",
+    Default = false,
+    Flag = "AutoUpgradeCurl",
+    Callback = function(on, active)
+        if not on then
+            print("[SN] Auto upgrade curl: OFF")
+            return
+        end
+
+        local bought = 0
+        local rejects = 0
+        print("[SN] Auto upgrade curl: ON")
+
+        while active() do
+            local data = State.data
+            if typeof(data) ~= "table" then
+                task.wait(0.5)
+                continue
+            end
+
+            local level = (data.Bench or 0) + 1
+            local tier = Config.Benches[level]
+            if not tier then
+                print("[SN] Auto upgrade curl: MAX bench")
+                break
+            end
+
+            local locked, needLevel = false, nil
+            pcall(function()
+                locked, needLevel = Config.barLocked(data, level)
+            end)
+
+            if locked and not bypassLocks then
+                task.wait(1)
+                continue
+            end
+
+            if (data.Cash or 0) < (tier.cost or 0) then
+                task.wait(0.5)
+                continue
+            end
+
+            local ok, err = pcall(function()
+                act:FireServer("upgrade", "Bench")
+            end)
+            if not ok then
+                rejects += 1
+                if rejects == 1 then
+                    warn("[SN] Auto upgrade curl error: " .. tostring(err))
+                end
+                if rejects >= 5 then
+                    warn("[SN] Auto upgrade curl stopped after repeated errors")
+                    break
+                end
+                task.wait(1)
+                continue
+            end
+
+            bought += 1
+            rejects = 0
+            print("[SN] Curl upgrade bought:", level - 1, "->", level, tier.name)
+
+            local before = data.Bench
+            local deadline = os.clock() + 3
+            while active() and os.clock() < deadline do
+                local fresh = State.data
+                if typeof(fresh) == "table" and fresh.Bench ~= before then
+                    break
+                end
+                task.wait(0.1)
+            end
+
+            local fresh = State.data
+            if typeof(fresh) == "table" and fresh.Bench == before and locked then
+                rejects += 1
+                if rejects >= 3 then
+                    warn("[SN] Server rejects locked bench buys; idling 10s")
+                    task.wait(10)
+                end
+            end
+            task.wait(0.25)
+        end
+
+        print("[SN] Auto upgrade curl loop ended; bought:", bought)
     end
 })
 
