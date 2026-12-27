@@ -359,33 +359,66 @@ Tab:CreateToggle({
             return
         end
 
+        local UserInputService = game:GetService("UserInputService")
+        local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
+        local realAct = Net.Act
+
+        -- Layer 1: swallow the game's idle reports so the server never hops us
+        local guard = setmetatable({}, {__index = realAct})
+        guard.FireServer = function(self, cmd, ...)
+            if cmd == "afk" or cmd == "afkHop" or cmd == "afkSave" then
+                return
+            end
+            return realAct.FireServer(realAct, cmd, ...)
+        end
+        Net.Act = guard
+
+        -- Layer 2: keep the client's own idle clock fresh with fake mouse movement
+        local fakeInput = {
+            UserInputType = Enum.UserInputType.MouseMovement,
+            UserInputState = Enum.UserInputState.Change,
+            Position = Vector3.new(0, 0, 0),
+        }
+        local ticks = 0
         local nudges = 0
         local idleConnection = player.Idled:Connect(function()
             if not active() then
                 return
             end
-
-            local ok, err = pcall(function()
+            local ok = pcall(function()
                 VirtualUser:CaptureController()
                 VirtualUser:MoveMouse(Vector2.new(0, 1))
                 VirtualUser:ClickButton1(Vector2.new(0, 0))
             end)
-
             if ok then
                 nudges += 1
-                print("[SN] Anti AFK nudge:", nudges)
-            else
-                warn("[SN] Anti AFK input failed: " .. tostring(err))
             end
         end)
 
-        print("[SN] Anti AFK: ON")
+        print("[SN] Anti AFK: ON (idle reports blocked + input ticks)")
 
         while active() do
-            task.wait(0.25)
+            task.wait(25)
+            if not active() then
+                break
+            end
+            local ok, err = pcall(function()
+                for _, c in ipairs(getconnections(UserInputService.InputChanged)) do
+                    if type(c.Function) == "function" then
+                        c.Function(fakeInput)
+                    end
+                end
+            end)
+            if ok then
+                ticks += 1
+                print("[SN] Anti AFK tick:", ticks, "nudges:", nudges)
+            else
+                warn("[SN] Anti AFK tick failed: " .. tostring(err))
+            end
         end
 
+        Net.Act = realAct
         idleConnection:Disconnect()
-        print("[SN] Anti AFK loop ended; nudges:", nudges)
+        print("[SN] Anti AFK loop ended; ticks:", ticks, "nudges:", nudges)
     end
 })
