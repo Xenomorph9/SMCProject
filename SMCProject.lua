@@ -281,6 +281,43 @@ Tab:CreateToggle({
     end
 })
 
+Tab:CreateToggle({
+    Name = "Auto Toss pass (free)",
+    Default = false,
+    Flag = "NativeAutoToss",
+    Callback = function(on, active)
+        if not on then
+            print("[SN] Auto Toss pass: OFF")
+            return
+        end
+
+        local function arm()
+            local d = State.data
+            if typeof(d) == "table" then
+                d.AutoTossPass = 1
+                d.AutoToss = true
+            end
+        end
+
+        local conn = State.dataChanged:Connect(arm)
+        arm()
+        print("[SN] Auto Toss pass: unlocked (client gate)")
+
+        while active() do
+            arm()
+            task.wait(2)
+        end
+
+        conn:Disconnect()
+        local d = State.data
+        if typeof(d) == "table" then
+            d.AutoToss = false
+            d.AutoTossPass = 0
+        end
+        print("[SN] Auto Toss pass loop ended")
+    end
+})
+
 Tab:CreateSection("Events")
 
 Tab:CreateToggle({
