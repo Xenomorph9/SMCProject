@@ -7,6 +7,8 @@ local player = Players.LocalPlayer
 local tossClient = player:WaitForChild("PlayerScripts"):WaitForChild("TossClient")
 local Toss = require(tossClient:WaitForChild("Toss"))
 local State = require(tossClient:WaitForChild("State"))
+local Meter = require(tossClient:WaitForChild("ThrowMeter"))
+local Runs = require(tossClient:WaitForChild("Runs"))
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local act = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Act")
 
@@ -27,9 +29,33 @@ Tab:CreateToggle({
     Name = "Perfect throws",
     Default = true,
     Flag = "PerfectThrows",
-    Callback = function(on)
-        State.autoPerfect = on
-        print("[SN] Perfect throws:", on and "ON" or "OFF")
+    Callback = function(on, active)
+        if not on then
+            print("[SN] Perfect throws: OFF")
+            return
+        end
+
+        local stopped = 0
+        print("[SN] Perfect throws: ON")
+
+        while active() do
+            if Meter.isOpen() then
+                local view = Runs.views and Runs.views[player.UserId]
+                local m = view and view.meterM
+                if typeof(m) == "number" and m >= 0.99 then
+                    local ok = pcall(Meter.stopNow)
+                    if ok then
+                        stopped += 1
+                        if stopped % 10 == 1 then
+                            print("[SN] Perfect stops:", stopped)
+                        end
+                    end
+                end
+            end
+            task.wait(0.02)
+        end
+
+        print("[SN] Perfect throws loop ended; stops:", stopped)
     end
 })
 
